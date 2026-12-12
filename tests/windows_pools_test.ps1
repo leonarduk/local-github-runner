@@ -170,7 +170,7 @@ Export-ModuleMember -Function gh
         Set-Content -Path (Join-Path $slot 'config.cmd') -Value 'rem placeholder, prevents a real download'
         if ($Running) {
             $slotProc = Start-DummyProcess
-            Set-Content -Path (Join-Path $slot '.pid') -Value $slotProc.Id
+            Set-SlotPidFile -PidFile (Join-Path $slot '.pid') -Process $slotProc
         }
         return $slot
     }
@@ -393,7 +393,7 @@ Write-Output 'idle-ok'
     New-Item -ItemType Directory -Force -Path $strangerSlot | Out-Null
     $strangerProc = Start-DummyProcess
     $strangerPidFile = Join-Path $strangerSlot '.pid'
-    Set-Content -Path $strangerPidFile -Value $strangerProc.Id
+    Set-SlotPidFile -PidFile $strangerPidFile -Process $strangerProc
     (Get-Item $strangerPidFile).LastWriteTime = $strangerProc.StartTime.AddSeconds(-5)
     if (-not (Test-SlotRunning -SlotDir $strangerSlot)) {
         Write-Host 'ok   Test-SlotRunning says no when the .pid names a process that started after it'
@@ -406,10 +406,26 @@ Write-Output 'idle-ok'
         Write-Host 'ok   Stop-Slot -Force leaves a process that is not this slot''s alive, and drops the stale .pid'
     } else { Write-Host "FAIL Stop-Slot -Force leaves a process that is not this slot's alive, and drops the stale .pid: stopped=$strangerStopped, pid file=$(Test-Path $strangerPidFile), exited=$($strangerProc.HasExited)"; $fails++ }
 
+    # The other side of the same comparison: the filesystem's own stamp on
+    # a .pid can trail the start of the process written into it, so the
+    # file has to carry that process's start time exactly. Asked of the
+    # timestamp as well as of Test-SlotRunning, which the lag only fails
+    # some of the time.
+    $stampSlot = Join-Path $poolForStopSlot 'slot-stamp'
+    New-Item -ItemType Directory -Force -Path $stampSlot | Out-Null
+    $stampProc = Start-DummyProcess
+    $stampPidFile = Join-Path $stampSlot '.pid'
+    Set-SlotPidFile -PidFile $stampPidFile -Process $stampProc
+    if ((Get-Item -Force $stampPidFile).LastWriteTimeUtc -eq $stampProc.StartTime.ToUniversalTime() `
+            -and (Test-SlotRunning -SlotDir $stampSlot)) {
+        Write-Host 'ok   a .pid carries its process''s start time, and counts as running'
+    } else { Write-Host "FAIL a .pid carries its process's start time, and counts as running: written $((Get-Item -Force $stampPidFile).LastWriteTimeUtc.ToString('o')), started $($stampProc.StartTime.ToUniversalTime().ToString('o'))"; $fails++ }
+    [void](Stop-Slot -SlotDir $stampSlot -SlotLabel 'stopslot slot-stamp' -Force -TimeoutSeconds 1)
+
     $runningSlot = Join-Path $poolForStopSlot 'slot-3'
     New-Item -ItemType Directory -Force -Path $runningSlot | Out-Null
     $runningProc = Start-DummyProcess
-    Set-Content -Path (Join-Path $runningSlot '.pid') -Value $runningProc.Id
+    Set-SlotPidFile -PidFile (Join-Path $runningSlot '.pid') -Process $runningProc
     if (-not (Stop-Slot -SlotDir $runningSlot -SlotLabel 'stopslot slot-3' -TimeoutSeconds 1)) {
         Write-Host 'ok   Stop-Slot without -Force leaves a running process running'
     } else { Write-Host 'FAIL Stop-Slot without -Force leaves a running process running'; $fails++ }
@@ -432,7 +448,9 @@ Write-Output 'idle-ok'
     $parentScript = Join-Path $tmp 'parent.ps1'
     Set-Content -Path $parentScript -Value @"
 `$child = Start-Process -FilePath '$shellExe' -ArgumentList @('-NoProfile', '-Command', '$dummyCommand') -WindowStyle Hidden -PassThru
-Set-Content -Path '$($childPidFile -replace "'", "''")' -Value `$child.Id
+Set-Content -Path '$($childPidFile -replace "'", "''").tmp' -Value `$child.Id
+[System.IO.File]::SetLastWriteTimeUtc('$($childPidFile -replace "'", "''").tmp', `$child.StartTime.ToUniversalTime())
+Move-Item -Path '$($childPidFile -replace "'", "''").tmp' -Destination '$($childPidFile -replace "'", "''")'
 $dummyCommand
 "@
     # Both processes in that script wait on *this* test process, not on
@@ -452,7 +470,7 @@ $dummyCommand
     if ($childProc) {
         $treeSlot = Join-Path $poolForStopSlot 'slot-4'
         New-Item -ItemType Directory -Force -Path $treeSlot | Out-Null
-        Set-Content -Path (Join-Path $treeSlot '.pid') -Value $parent.Id
+        Set-SlotPidFile -PidFile (Join-Path $treeSlot '.pid') -Process $parent
         # A code the caller hasn't looked at yet: taskkill must neither
         # replace it with its own nor wipe it.
         $global:LASTEXITCODE = 7
