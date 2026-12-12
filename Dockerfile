@@ -204,7 +204,12 @@ RUN set -eux;\
 # user so `npm install -g` works without sudo, as it does on ubuntu-latest.
 #
 # Pinned and checksummed like gh and Maven above. SHAs come from
-# https://nodejs.org/dist/v<version>/SHASUMS256.txt. Bump all three together.
+# https://nodejs.org/dist/v<version>/SHASUMS256.txt. Bump all three together,
+# and stay on an LTS line (even major; 24 is "Krypton") -- ubuntu-latest
+# carries an LTS, not the current release.
+#
+# corepack is linked only if the release ships it: Node is unbundling it, and
+# a bump to a release without it should not fail the build.
 ARG NODE_VERSION=24.24.0
 ARG NODE_SHA256_AMD64=dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937
 ARG NODE_SHA256_ARM64=b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8
@@ -223,7 +228,11 @@ RUN set -eux; \
     rm node.tar.gz; \
     chown -R runner:runner "/opt/${dir}"; \
     for bin in node npm npx corepack; do \
-      ln -s "/opt/${dir}/bin/${bin}" "/usr/local/bin/${bin}"; \
+      if [ -e "/opt/${dir}/bin/${bin}" ]; then \
+        ln -s "/opt/${dir}/bin/${bin}" "/usr/local/bin/${bin}"; \
+      elif [ "${bin}" != corepack ]; then \
+        echo "node tarball has no bin/${bin}" >&2; exit 1; \
+      fi; \
     done; \
     node --version; \
     npm --version
