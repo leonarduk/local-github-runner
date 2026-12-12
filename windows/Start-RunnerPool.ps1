@@ -5,12 +5,18 @@
 
 .EXAMPLE
     .\windows\Start-RunnerPool.ps1 -Name jobtrack -Repo leonarduk/jobtrack -Count 2
+
+.EXAMPLE
+    .\windows\Start-RunnerPool.ps1 -Name allotmint-pro -Repo leonarduk/allotmint-pro -Count 1 -Label windows-latest
+    # -Label: extra runner label(s), comma-separated, added after
+    # self-hosted,windows,<arch>,<host> -- same as pools.conf's [label].
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string]$Name,
     [Parameter(Mandatory)] [string]$Repo,
     [int]$Count = 2,
+    [string]$Label = '',
     [string]$PatFile,
     [string]$HostLabel = $env:COMPUTERNAME,
     [string]$RunnerVersion = '2.337.0',
@@ -34,6 +40,17 @@ New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 # without needing it passed in again, the same way pools.sh list reads
 # GITHUB_REPOSITORY back out of a container's own environment.
 Set-Content -Path (Join-Path $poolDir '.repo') -Value $Repo
+
+# And the extra label(s), for the same reason, and so Start-Slot -- which
+# Restart-RunnerSlot.ps1 also calls, with no conf line to hand -- registers
+# every slot with them. Removed when there are none, so dropping a label
+# from windows-pools.conf takes it off the pool's next registrations.
+$labelFile = Join-Path $poolDir '.labels'
+if ($Label -and $Label -ne '-') {
+    Set-Content -Path $labelFile -Value $Label
+} else {
+    Remove-Item -Force -ErrorAction SilentlyContinue $labelFile
+}
 
 # RUNNER_HOST_LABEL, mirrored from the Linux side: names the physical
 # machine so GitHub's runner list says which box a job ran on, since this

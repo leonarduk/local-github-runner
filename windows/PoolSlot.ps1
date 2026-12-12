@@ -45,8 +45,10 @@ function Invoke-PoolRefuse {
 }
 
 # Every non-blank, non-comment line of windows-pools.conf as an object with
-# Name/Repo/Count (Count defaults to 2 when the column is missing, same
-# default as pools.conf's conf_line()).
+# Name/Repo/Count/Label (Count defaults to 2 when the column is missing, same
+# default as pools.conf's conf_line(); Label is the optional fourth column --
+# extra runner label(s), comma-separated, as in pools.conf -- and is '' when
+# it is missing or "-").
 function Get-PoolConfLines {
     param([Parameter(Mandatory)][string]$ConfPath)
     $lines = New-Object System.Collections.ArrayList
@@ -59,7 +61,9 @@ function Get-PoolConfLines {
         if ($parts.Count -lt 2) { continue }
         $count = 2
         if ($parts.Count -ge 3 -and $parts[2] -match '^\d+$') { $count = [int]$parts[2] }
-        [void]$lines.Add([PSCustomObject]@{ Name = $parts[0]; Repo = $parts[1]; Count = $count })
+        $label = ''
+        if ($parts.Count -ge 4 -and $parts[3] -ne '-') { $label = $parts[3] }
+        [void]$lines.Add([PSCustomObject]@{ Name = $parts[0]; Repo = $parts[1]; Count = $count; Label = $label })
     }
     return $lines.ToArray()
 }
@@ -571,6 +575,13 @@ function Start-Slot {
 
     $runnerName = Get-SlotRunnerName -HostLabel $HostLabel -Name $Name -Index $Index
     $labels = "self-hosted,windows,$Arch,$HostLabel"
+    # The pool's extra label(s), from the .labels file Start-RunnerPool.ps1
+    # writes beside .repo -- read here rather than passed in so every path
+    # that (re)starts a slot, Restart-RunnerSlot.ps1 included, registers it
+    # with the same labels. runner-loop.ps1 re-registers per job, so a
+    # change takes effect from the slot's next job.
+    $extra = Get-PoolExtraLabels -PoolDir $PoolDir
+    if ($extra) { $labels = "$labels,$extra" }
     $log = Join-Path $logDir "slot-$Index.log"
 
     # Point setup-python/setup-node/etc at a persistent, pre-populated tool
@@ -632,11 +643,22 @@ function Start-Slot {
     Write-Host "Start-Slot: $Name slot-$Index started (pid $($proc.Id)), logging to $log"
 }
 
+# The extra label(s) Start-RunnerPool.ps1 recorded for the pool in <PoolDir>,
+# comma-separated, or '' if it has none.
+function Get-PoolExtraLabels {
+    param([Parameter(Mandatory)][string]$PoolDir)
+    $f = Join-Path $PoolDir '.labels'
+    if (-not (Test-Path $f)) { return '' }
+    $v = (Get-Content -Path $f -Raw)
+    if (-not $v) { return '' }
+    return $v.Trim()
+}
+
 # Builds one pool's JSON-ready object for `windows-pools.ps1 list -Json`,
 # matching pools.sh's cmd_list_json shape field-for-field except "project"
 # (kept, equal to Name, for shape-compatibility -- there's no compose
-# project concept here) and "label" (always $null -- windows-pools.conf has
-# no extra-label column) and the addition of "os":"windows". Queries GitHub
+# project concept here) and "label" (the pool's extra label(s) as recorded
+# in its .labels file, or $null for none) and the addition of "os":"windows". Queries GitHub
 # at most once per pool.
 function Get-PoolStatusObject {
     param(
@@ -723,13 +745,16 @@ function Get-PoolStatusObject {
         $runnersField = [PSCustomObject]@{ online = $online; busy = $busy }
     }
 
+    $label = Get-PoolExtraLabels -PoolDir $poolDir
+    if (-not $label) { $label = $null }
+
     return [PSCustomObject]@{
         name       = $Name
         project    = $Name
         repo       = $repo
         managed    = $managed
         desired    = $desired
-        label      = $null
+        label      = $label
         containers = [PSCustomObject]@{ total = $total; running = $running }
         runners    = $runnersField
         members    = $members.ToArray()

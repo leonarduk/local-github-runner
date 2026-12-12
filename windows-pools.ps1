@@ -33,7 +33,8 @@ param(
     [ValidateSet('up', 'down', 'reset', 'list', 'start', 'stop', 'restart', 'restart-runner', 'scale', 'declare', 'autoscale')]
     [string]$Command,
 
-    # up/reset/declare: Name, Repo, Count. down/start/stop/restart: Name (Arg1
+    # up/reset: Name, Repo, Count, then Label as the first of Rest.
+    # declare: Name, Repo, Count. down/start/stop/restart: Name (Arg1
     # only). restart-runner: Arg1 is the runner name. scale: Name, Count
     # (Arg1, Arg2). list -Json: every positional argument
     # (Arg1/Arg2/Arg3/Rest) is a pool name to filter to.
@@ -175,7 +176,7 @@ function Invoke-PoolResize {
     }
     if ($Count -gt 0) {
         $global:LASTEXITCODE = 0
-        & (Join-Path $windowsDir 'Start-RunnerPool.ps1') -Name $Name -Repo $Line.Repo -Count $Count `
+        & (Join-Path $windowsDir 'Start-RunnerPool.ps1') -Name $Name -Repo $Line.Repo -Count $Count -Label $Line.Label `
             -PatFile $PatFile -HostLabel $HostLabel -RunnerVersion $RunnerVersion -Arch $Arch | Out-Host
         if ($LASTEXITCODE) { throw "Start-RunnerPool.ps1 exited $LASTEXITCODE for $Name" }
     }
@@ -183,15 +184,15 @@ function Invoke-PoolResize {
 }
 
 # One autoscale pass over windows-autoscale.conf's pools -- the Windows
-# analogue of pools.sh's autoscale_tick. Every slot carries the same
-# self-hosted,windows,<arch>,<host> labels, so a queued job whose labels are
-# all among those counts against the first windows-pools.conf pool for its
-# repo; a job naming anything else (linux, a GitHub-hosted image, another
+# analogue of pools.sh's autoscale_tick. Every slot carries the
+# self-hosted,windows,<arch>,<host> labels plus its pool's extra label(s), so
+# a queued job whose labels are all among the first windows-pools.conf pool
+# for its repo's counts against that pool; a job naming anything else (linux, a GitHub-hosted image, another
 # host) counts against nothing here.
 function Invoke-AutoscalePass {
     param([switch]$DryRun)
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-    $slotLabels = @('self-hosted', 'windows', $Arch.ToLowerInvariant(), $HostLabel.ToLowerInvariant())
+    $baseLabels = @('self-hosted', 'windows', $Arch.ToLowerInvariant(), $HostLabel.ToLowerInvariant())
     $declared = @(Get-PoolConfLines -ConfPath $confPath)
 
     $oldState = @{}
@@ -234,7 +235,14 @@ function Invoke-AutoscalePass {
             continue
         }
 
-        $owner = @($declared | Where-Object { $_.Repo -eq $repo })[0].Name
+        $ownerLine = @($declared | Where-Object { $_.Repo -eq $repo })[0]
+        $owner = $ownerLine.Name
+        # The owning pool's slots also carry its extra label(s), so a job
+        # asking for one of them (e.g. windows-latest) fits it too.
+        $slotLabels = @($baseLabels)
+        if ($ownerLine.Label) {
+            foreach ($x in ($ownerLine.Label -split ',')) { if ($x) { $slotLabels += $x.Trim().ToLowerInvariant() } }
+        }
         $queuedHere = 0
         foreach ($job in $jobs) {
             $fits = $true
@@ -298,10 +306,13 @@ switch ($Command) {
     'up' {
         $name = $Arg1
         $repo = $Arg2
-        if (-not $name -or -not $repo) { throw 'usage: .\windows-pools.ps1 up <name> <owner/repo> [count]' }
+        if (-not $name -or -not $repo) { throw 'usage: .\windows-pools.ps1 up <name> <owner/repo> [count] [label]' }
         $count = 2
         if ($Arg3) { $count = [int]$Arg3 }
-        & (Join-Path $windowsDir 'Start-RunnerPool.ps1') -Name $name -Repo $repo -Count $count `
+        # [label]: extra runner label(s), comma-separated, as pools.sh up's.
+        $label = ''
+        if ($Rest -and $Rest.Count -ge 1) { $label = $Rest[0] }
+        & (Join-Path $windowsDir 'Start-RunnerPool.ps1') -Name $name -Repo $repo -Count $count -Label $label `
             -PatFile $PatFile -HostLabel $HostLabel -RunnerVersion $RunnerVersion -Arch $Arch
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
     }
@@ -314,12 +325,14 @@ switch ($Command) {
     'reset' {
         $name = $Arg1
         $repo = $Arg2
-        if (-not $name -or -not $repo) { throw 'usage: .\windows-pools.ps1 reset <name> <owner/repo> [count]' }
+        if (-not $name -or -not $repo) { throw 'usage: .\windows-pools.ps1 reset <name> <owner/repo> [count] [label]' }
         $count = 2
         if ($Arg3) { $count = [int]$Arg3 }
+        $label = ''
+        if ($Rest -and $Rest.Count -ge 1) { $label = $Rest[0] }
         & (Join-Path $windowsDir 'Stop-RunnerPool.ps1') -Name $name -Force -TimeoutSeconds 10
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
-        & (Join-Path $windowsDir 'Start-RunnerPool.ps1') -Name $name -Repo $repo -Count $count `
+        & (Join-Path $windowsDir 'Start-RunnerPool.ps1') -Name $name -Repo $repo -Count $count -Label $label `
             -PatFile $PatFile -HostLabel $HostLabel -RunnerVersion $RunnerVersion -Arch $Arch
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
     }
@@ -330,7 +343,7 @@ switch ($Command) {
         if (-not $line) {
             Invoke-PoolDie "no pool named '$name' in windows-pools.conf -- start only brings up pools declared there"
         }
-        & (Join-Path $windowsDir 'Start-RunnerPool.ps1') -Name $name -Repo $line.Repo -Count $line.Count `
+        & (Join-Path $windowsDir 'Start-RunnerPool.ps1') -Name $name -Repo $line.Repo -Count $line.Count -Label $line.Label `
             -PatFile $PatFile -HostLabel $HostLabel -RunnerVersion $RunnerVersion -Arch $Arch
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
     }
@@ -365,7 +378,7 @@ switch ($Command) {
         Assert-RunnersIdle -Label "pool '$name'" -Repo $repo -RunnerNames $runnerNames -HasSlots:$hasSlots -Force:$Force
         & (Join-Path $windowsDir 'Stop-RunnerPool.ps1') -Name $name -Force -TimeoutSeconds 10
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
-        & (Join-Path $windowsDir 'Start-RunnerPool.ps1') -Name $name -Repo $line.Repo -Count $line.Count `
+        & (Join-Path $windowsDir 'Start-RunnerPool.ps1') -Name $name -Repo $line.Repo -Count $line.Count -Label $line.Label `
             -PatFile $PatFile -HostLabel $HostLabel -RunnerVersion $RunnerVersion -Arch $Arch
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
     }

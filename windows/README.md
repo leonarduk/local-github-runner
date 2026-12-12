@@ -234,10 +234,10 @@ It is its own file, not a column in `autoscale.conf`, for the same reason
 on one host, sized separately. Every pass, for each listed pool:
 
 - **Demand** is the jobs queued in its repo whose `runs-on` labels are all
-  among a slot's own -- `self-hosted`, `windows`, `<arch>`, `<HostLabel>`.
-  Slots carry no extra labels, so two Windows pools for one repo can't be
-  told apart: a job counts against the first one `windows-pools.conf`
-  declares. A job asking only for `self-hosted` also fits a Linux pool for
+  among a slot's own -- `self-hosted`, `windows`, `<arch>`, `<HostLabel>`,
+  plus any extra label(s) in the pool's fourth `windows-pools.conf` column
+  (e.g. `windows-latest`). A job counts against the first pool
+  `windows-pools.conf` declares for its repo. A job asking only for `self-hosted` also fits a Linux pool for
   the same repo, and both fleets' autoscalers will count it.
 - **Growing**: to busy slots plus queued jobs, capped at `<max>`, and never
   below `<min>`. It counts running slots, so a slot left stopped is started

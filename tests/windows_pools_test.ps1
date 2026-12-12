@@ -245,6 +245,28 @@ Export-ModuleMember -Function gh
         Write-Host 'ok   Get-PoolConfLine returns null for an undeclared pool'
     } else { Write-Host 'FAIL Get-PoolConfLine returns null for an undeclared pool'; $fails++ }
 
+    # The optional fourth column: extra label(s), '' when missing or "-".
+    $labelConf = Join-Path $tmp 'label-pools.conf'
+    Set-Content -Path $labelConf -Value @(
+        'plain  o/p  1'
+        'dash   o/d  1  -'
+        'win    o/w  1  windows-latest,big'
+    )
+    if ((Get-PoolConfLine -ConfPath $labelConf -Name 'plain').Label -eq '' -and
+        (Get-PoolConfLine -ConfPath $labelConf -Name 'dash').Label -eq '' -and
+        (Get-PoolConfLine -ConfPath $labelConf -Name 'win').Label -eq 'windows-latest,big') {
+        Write-Host 'ok   Get-PoolConfLine reads the optional label column'
+    } else { Write-Host 'FAIL Get-PoolConfLine reads the optional label column'; $fails++ }
+
+    # Get-PoolExtraLabels reads what Start-RunnerPool.ps1 records.
+    $labelPoolDir = Join-Path $tmp 'label-pool'
+    New-Item -ItemType Directory -Force -Path $labelPoolDir | Out-Null
+    $noLabels = Get-PoolExtraLabels -PoolDir $labelPoolDir
+    Set-Content -Path (Join-Path $labelPoolDir '.labels') -Value 'windows-latest'
+    if ($noLabels -eq '' -and (Get-PoolExtraLabels -PoolDir $labelPoolDir) -eq 'windows-latest') {
+        Write-Host 'ok   Get-PoolExtraLabels reads a pool''s .labels file'
+    } else { Write-Host 'FAIL Get-PoolExtraLabels reads a pool''s .labels file'; $fails++ }
+
     if ((Get-SlotRunnerName -HostLabel 'H' -Name 'worm' -Index 3) -eq 'H-C-worm-slot3') {
         Write-Host 'ok   Get-SlotRunnerName matches Start-RunnerPool.ps1''s format'
     } else { Write-Host 'FAIL Get-SlotRunnerName matches Start-RunnerPool.ps1''s format'; $fails++ }
