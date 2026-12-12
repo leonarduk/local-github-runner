@@ -95,6 +95,13 @@ RUN apt-get update \
         python3-venv \
  && rm -rf /var/lib/apt/lists/*
 
+# A GitHub-hosted ubuntu-latest lets a job `pip install` straight into the
+# system Python. Ubuntu 24.04 refuses by default ("externally-managed-
+# environment"), so workflows without a setup-python step passed there and
+# failed here. /etc/pip.conf rather than an ENV so it also covers `sudo pip`,
+# which drops the environment.
+RUN printf '[global]\nbreak-system-packages = true\n' > /etc/pip.conf
+
 # The runner refuses to configure or run as root, by design.
 RUN useradd --create-home --shell /bin/bash runner \
  && echo 'runner ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/runner \
@@ -246,6 +253,10 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 # immediately with "./config.sh: No such file or directory" and crash-loops
 # forever without ever registering as a runner.
 WORKDIR /home/runner/actions-runner
+
+# A non-root `pip install` lands in ~/.local, so its console scripts need
+# this on PATH, as they are on a GitHub-hosted runner.
+ENV PATH="/home/runner/.local/bin:${PATH}"
 
 USER runner
 
