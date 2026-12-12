@@ -709,6 +709,20 @@ exit `$LASTEXITCODE
         $fails++
     }
 
+    # list -Json reports a pool's extra label(s) from its .labels file.
+    $wormLabels = Join-Path $runnersRoot 'worm\.labels'
+    Set-Content -Path $wormLabels -Value 'windows-latest'
+    $jsonLabel = & $shellExe -NoProfile -File $wpWrapper @('list', '-Json', 'worm', '-HostLabel', 'H') 2>&1 | Out-String
+    Remove-Item -Force $wormLabels
+    try {
+        if (($jsonLabel | ConvertFrom-Json)[0].label -eq 'windows-latest') {
+            Write-Host 'ok   list -Json reports a pool''s extra label'
+        } else { Write-Host "FAIL list -Json reports a pool's extra label: $jsonLabel"; $fails++ }
+    } catch {
+        Write-Host "FAIL list -Json (with a label) produced invalid JSON: $_"
+        $fails++
+    }
+
     # ---- Set-PoolConfCount, called directly ----
     $unitConf = Join-Path $tmp 'unit-pools.conf'
     Set-Content -Path $unitConf -Value @('# keep me', 'a   o/a   9', 'b   o/b')
@@ -840,7 +854,7 @@ exit `$LASTEXITCODE
     # ---- autoscale ----
     # "as" and "as2" both serve o/as, so a queued job belongs to "as", the
     # first declared.
-    Add-Content -Path $confPath -Value @('as     o/as   1', 'as2    o/as   1')
+    Add-Content -Path $confPath -Value @('as     o/as   1   windows-latest', 'as2    o/as   1')
     $asConf = Join-Path $tmp 'windows-autoscale.conf'
     $asState = Join-Path $tmp '.windows-autoscale-state'
     $asDir = Join-Path $runnersRoot 'as'
@@ -864,6 +878,10 @@ exit `$LASTEXITCODE
     Check-Wp 'autoscale skips a line with min > max' 0 'fresh:' @('autoscale', '-Once', '-DryRun', '-HostLabel', 'H')
     $env:FAKE_JOBS = '[{"status":"queued","labels":["self-hosted","linux"]},{"status":"queued","labels":["windows","otherhost"]},{"status":"in_progress","labels":["self-hosted","windows"]}]'
     Check-Wp 'a job for linux, another host, or already running counts against nothing' 0 'as: 1 running, 1 busy, 0 queued -> 1 (steady)' @('autoscale', '-Once', '-DryRun', '-HostLabel', 'H')
+    # "as" also carries windows-latest, so a job asking for it fits; one
+    # asking for a label no slot has does not.
+    $env:FAKE_JOBS = '[{"status":"queued","labels":["windows-latest"]},{"status":"queued","labels":["self-hosted","gpu"]}]'
+    Check-Wp 'a job asking for a pool''s extra label counts against it' 0 'as: 1 running, 1 busy, 1 queued -> 2' @('autoscale', '-Once', '-DryRun', '-HostLabel', 'H')
     $env:FAKE_JOBS = $winJobs
     Check-Wp 'autoscale grows a pool' 0 'as: 1 running, 1 busy, 2 queued -> 3' @('autoscale', '-Once', '-HostLabel', 'H')
     $grownAs = 0

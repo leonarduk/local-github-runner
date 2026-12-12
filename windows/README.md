@@ -236,8 +236,9 @@ on one host, sized separately. Every pass, for each listed pool:
 - **Demand** is the jobs queued in its repo whose `runs-on` labels are all
   among a slot's own -- `self-hosted`, `windows`, `<arch>`, `<HostLabel>`,
   plus any extra label(s) in the pool's fourth `windows-pools.conf` column
-  (e.g. `windows-latest`). A job counts against the first pool
-  `windows-pools.conf` declares for its repo. A job asking only for `self-hosted` also fits a Linux pool for
+  (e.g. `windows-latest`). Only the first pool `windows-pools.conf`
+  declares for a repo gets demand, so extra labels do not route jobs to a
+  second pool for the same repo. A job asking only for `self-hosted` also fits a Linux pool for
   the same repo, and both fleets' autoscalers will count it.
 - **Growing**: to busy slots plus queued jobs, capped at `<max>`, and never
   below `<min>`. It counts running slots, so a slot left stopped is started

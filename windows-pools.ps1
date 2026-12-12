@@ -184,10 +184,11 @@ function Invoke-PoolResize {
 }
 
 # One autoscale pass over windows-autoscale.conf's pools -- the Windows
-# analogue of pools.sh's autoscale_tick. Every slot carries the
-# self-hosted,windows,<arch>,<host> labels plus its pool's extra label(s), so
-# a queued job whose labels are all among the first windows-pools.conf pool
-# for its repo's counts against that pool; a job naming anything else (linux, a GitHub-hosted image, another
+# analogue of pools.sh's autoscale_tick. A slot carries the
+# self-hosted,windows,<arch>,<host> labels plus its pool's extra label(s).
+# Only the first windows-pools.conf pool for a repo is considered: a queued
+# job whose labels are all among that pool's labels counts against it, and
+# a second pool for the same repo never gets demand, whatever its labels; a job naming anything else (linux, a GitHub-hosted image, another
 # host) counts against nothing here.
 function Invoke-AutoscalePass {
     param([switch]$DryRun)
