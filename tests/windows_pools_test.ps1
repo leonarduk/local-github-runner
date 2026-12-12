@@ -270,6 +270,7 @@ Export-ModuleMember -Function gh
     # Labels are trimmed and empties/"-" dropped wherever they're read, so
     # registration and autoscale see the same list.
     if ((ConvertTo-ExtraLabels -Value ' windows-latest, big ,,-') -eq 'windows-latest,big' -and
+        (ConvertTo-ExtraLabels -Value "a`r`nb`n") -eq 'a,b' -and
         (ConvertTo-ExtraLabels -Value '-') -eq '' -and (ConvertTo-ExtraLabels -Value '') -eq '') {
         Write-Host 'ok   ConvertTo-ExtraLabels trims and drops empty labels'
     } else { Write-Host 'FAIL ConvertTo-ExtraLabels trims and drops empty labels'; $fails++ }
@@ -553,6 +554,10 @@ exit `$LASTEXITCODE
     # line and keep anything else.
     $idleEnvFile = Join-Path $runnersRoot 'idle\slot-1\.env'
     Set-Content -Path $idleEnvFile -Value @('KEEP_ME=1', 'RUNNER_TOOL_CACHE=C:\stale')
+    # A .labels left from when the pool had a label: 'idle' declares none,
+    # so start should take it away.
+    $idleLabelsFile = Join-Path $runnersRoot 'idle\.labels'
+    Set-Content -Path $idleLabelsFile -Value 'windows-latest'
     Check-Wp 'start reads repo/count from windows-pools.conf and launches a slot' 0 '' @('start', 'idle', '-HostLabel', 'H')
     $wantToolCache = Join-Path $tmp 'windows\toolcache'
     $envGot = @(Get-Content $idleEnvFile)
@@ -569,6 +574,9 @@ exit `$LASTEXITCODE
     if ((Test-Path $idleRepoFile) -and ((Get-Content $idleRepoFile).Trim() -eq 'o/idle')) {
         Write-Host 'ok   start recorded the repo from windows-pools.conf'
     } else { Write-Host 'FAIL start recorded the repo from windows-pools.conf'; $fails++ }
+    if (-not (Test-Path $idleLabelsFile)) {
+        Write-Host 'ok   start removes .labels when the pool no longer declares a label'
+    } else { Write-Host 'FAIL start removes .labels when the pool no longer declares a label'; $fails++ }
 
     $env:FAKE_RUNNERS = '[{"name":"H-C-worm-slot1","status":"online","busy":true},{"name":"H-C-worm-slot2","status":"online","busy":false}]'
     Check-Wp 'stop refuses while a runner is busy' 3 '1 busy runner' @('stop', 'worm', '-HostLabel', 'H')
@@ -909,6 +917,13 @@ exit `$LASTEXITCODE
     }
     if ($grownAs -eq 2) { Write-Host 'ok   autoscale starts the new slots' }
     else { Write-Host "FAIL autoscale starts the new slots: $grownAs of 2 started"; $fails++ }
+    # Growing goes through Start-RunnerPool.ps1, which records the conf
+    # line's label for Start-Slot (and any later restart) to register with.
+    $asLabelsFile = Join-Path $asDir '.labels'
+    if ((Test-Path $asLabelsFile) -and (Get-PoolExtraLabels -PoolDir $asDir) -eq 'windows-latest' -and
+        (Get-SlotLabels -PoolDir $asDir -Arch 'x64' -HostLabel 'H') -eq 'self-hosted,windows,x64,H,windows-latest') {
+        Write-Host 'ok   autoscale records the pool''s label for its slots to register with'
+    } else { Write-Host 'FAIL autoscale records the pool''s label for its slots to register with'; $fails++ }
     $env:FAKE_JOBS = $null
 
     # The started slots' runner-loop.ps1 exits at once (empty PAT), so stand

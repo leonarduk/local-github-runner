@@ -636,15 +636,18 @@ function Start-Slot {
     Write-Host "Start-Slot: $Name slot-$Index started (pid $($proc.Id)), logging to $log"
 }
 
-# <Value> as a clean comma-separated label list: each label trimmed, empty
-# ones and the "-" placeholder dropped, so "a, b,,-" gives "a,b" and "-" or
-# '' gives ''. Every place that reads or records extra labels goes through
-# this, so what a slot registers with and what autoscale matches agree.
+# <Value> as a clean comma-separated label list: split on commas and line
+# breaks (a hand-edited .labels file may use either), each label trimmed,
+# empty ones and the "-" placeholder dropped, so "a, b,,-" gives "a,b" and
+# "-" or '' gives ''. Every place that reads or records extra labels goes
+# through this, so a slot registers with the same list autoscale matches
+# (autoscale compares lowercased, as GitHub matches labels regardless of
+# case).
 function ConvertTo-ExtraLabels {
     param([AllowEmptyString()][AllowNull()][string]$Value)
     if (-not $Value) { return '' }
     $out = @()
-    foreach ($l in ($Value -split ',')) {
+    foreach ($l in ($Value -split '[,\r\n]')) {
         $t = $l.Trim()
         if ($t -and $t -ne '-') { $out += $t }
     }
