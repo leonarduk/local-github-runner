@@ -192,6 +192,9 @@ function Get-SlotIndex {
 # PID cannot be reused while it is open, so a caller can check the process,
 # wait a minute for it to stop, and still know that the number it kills is
 # the one it checked.
+#
+# "The file's own timestamp" is not the clock reading at the write, though:
+# Set-SlotPidFile says why, and is how every .pid has to be written.
 function Get-SlotProcess {
     param([Parameter(Mandatory)][string]$SlotDir)
     $pidFile = Join-Path $SlotDir '.pid'
@@ -217,6 +220,39 @@ function Get-SlotProcess {
         if ($proc.StartTime -gt $written) { return $null }
         return $proc
     } catch { return $null }
+}
+
+# Writes a slot's .pid file for a process just started, and stamps the file
+# with that process's own start time.
+#
+# The stamp is what Get-SlotProcess compares, and the one the filesystem
+# gives a write can't be used for it: NTFS takes it from a clock that only
+# moves once a tick (about 15 ms) and so trails the precise one a process's
+# start time comes from. A .pid written straight after Start-Process could
+# come out *older* than the process it names, which had the slot read as
+# "not this slot any more" for as long as it lived -- never stopped, and
+# joined by a second runner-loop at the next start.
+#
+# Stamping the start time itself keeps the comparison exact: a process that
+# later inherits the number necessarily started after it.
+function Set-SlotPidFile {
+    param(
+        [Parameter(Mandatory)][string]$PidFile,
+        [Parameter(Mandatory)][System.Diagnostics.Process]$Process
+    )
+    Set-Content -Path $PidFile -Value $Process.Id
+    # Retried: something reading the .pid at this instant can refuse the
+    # write access changing its timestamp needs.
+    for ($attempt = 1; $attempt -le 20; $attempt++) {
+        try {
+            [System.IO.File]::SetLastWriteTimeUtc($PidFile, $Process.StartTime.ToUniversalTime())
+            return
+        } catch {
+            $lastError = $_.Exception.Message
+            Start-Sleep -Milliseconds 50
+        }
+    }
+    Write-Warning "Set-SlotPidFile: could not stamp $PidFile with pid $($Process.Id)'s start time: $lastError"
 }
 
 # Whether a slot's registered background process is alive, per its .pid
@@ -632,7 +668,7 @@ function Start-Slot {
         PassThru               = $true
     }
     $proc = Start-Process @psi
-    Set-Content -Path $pidFile -Value $proc.Id
+    Set-SlotPidFile -PidFile $pidFile -Process $proc
     Write-Host "Start-Slot: $Name slot-$Index started (pid $($proc.Id)), logging to $log"
 }
 

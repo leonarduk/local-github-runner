@@ -62,6 +62,9 @@ try {
     $minePidFile = Join-Path $tmp 'mine.pid'
     $mine = Start-StandIn
     Set-Content -Path $minePidFile -Value $mine.Id
+    # Stamped as Set-SlotPidFile in windows\PoolSlot.ps1 does it: the
+    # filesystem's own write time can trail the process's start time.
+    (Get-Item $minePidFile).LastWriteTime = $mine.StartTime
     $tracked = Register-SlotPidFile $minePidFile
     Check 'a process that started before its .pid file was written is tracked' `
     ($null -ne $tracked -and $tracked.Id -eq $mine.Id)
