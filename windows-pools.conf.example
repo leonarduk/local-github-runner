@@ -8,5 +8,10 @@
 # <name> becomes the folder windows\runners\<name>; it does not have to
 # match the repo. <count> is how many runner processes ./windows-startRunners.ps1
 # brings up.
+#
+# An optional fourth column adds extra runner label(s), comma-separated, after
+# the usual self-hosted,windows,<arch>,<host> set -- e.g. "windows-latest" so
+# jobs written for GitHub's hosted Windows image run here too, as pools.conf's
+# [label] column does for the Linux pools.
 
 jobtrack   leonarduk/jobtrack   2

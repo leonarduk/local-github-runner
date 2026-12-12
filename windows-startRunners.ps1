@@ -16,8 +16,10 @@ Get-Content $conf | ForEach-Object {
     if (-not $line -or $line.StartsWith('#')) { return }
     $parts = $line -split '\s+'
     $name, $repo, $count = $parts[0], $parts[1], $(if ($parts.Count -ge 3) { [int]$parts[2] } else { 2 })
+    # Optional fourth column: extra runner label(s), as in pools.conf.
+    $label = $(if ($parts.Count -ge 4) { $parts[3] } else { '-' })
     Write-Host "== $name ($repo, x$count) =="
-    & (Join-Path $here 'windows-pools.ps1') up $name $repo $count
+    & (Join-Path $here 'windows-pools.ps1') up $name $repo $count $label
 }
 
 Write-Host ''
