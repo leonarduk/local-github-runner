@@ -264,7 +264,7 @@ fi
 log "configuring ${RUNNER_NAME}"
 ./config.sh \
     --unattended \
-    "${replace_args[@]}" \
+    ${replace_args[@]+"${replace_args[@]}"} \
     --ephemeral \
     --disableupdate \
     --url "${GITHUB_URL}/${GITHUB_REPOSITORY}" \
