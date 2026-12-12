@@ -49,8 +49,10 @@ $labelFile = Join-Path $poolDir '.labels'
 $Label = ConvertTo-ExtraLabels -Value $Label
 if ($Label) {
     Set-Content -Path $labelFile -Value $Label
-} else {
-    Remove-Item -Force -ErrorAction SilentlyContinue $labelFile
+} elseif (Test-Path $labelFile) {
+    # Not SilentlyContinue: a .labels that survives here would have every
+    # slot keep registering with a label windows-pools.conf has dropped.
+    Remove-Item -Force -ErrorAction Stop $labelFile
 }
 
 # RUNNER_HOST_LABEL, mirrored from the Linux side: names the physical
