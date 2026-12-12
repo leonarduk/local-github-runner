@@ -267,6 +267,24 @@ Export-ModuleMember -Function gh
         Write-Host 'ok   Get-PoolExtraLabels reads a pool''s .labels file'
     } else { Write-Host 'FAIL Get-PoolExtraLabels reads a pool''s .labels file'; $fails++ }
 
+    # Labels are trimmed and empties/"-" dropped wherever they're read, so
+    # registration and autoscale see the same list.
+    if ((ConvertTo-ExtraLabels -Value ' windows-latest, big ,,-') -eq 'windows-latest,big' -and
+        (ConvertTo-ExtraLabels -Value '-') -eq '' -and (ConvertTo-ExtraLabels -Value '') -eq '') {
+        Write-Host 'ok   ConvertTo-ExtraLabels trims and drops empty labels'
+    } else { Write-Host 'FAIL ConvertTo-ExtraLabels trims and drops empty labels'; $fails++ }
+
+    # What Start-Slot registers with: the standard set, then the pool's
+    # extra labels, cleaned up even if .labels was written by hand.
+    Set-Content -Path (Join-Path $labelPoolDir '.labels') -Value 'windows-latest, big'
+    $slotLabels = Get-SlotLabels -PoolDir $labelPoolDir -Arch 'x64' -HostLabel 'H'
+    $plainDir = Join-Path $tmp 'plain-pool'
+    New-Item -ItemType Directory -Force -Path $plainDir | Out-Null
+    if ($slotLabels -eq 'self-hosted,windows,x64,H,windows-latest,big' -and
+        (Get-SlotLabels -PoolDir $plainDir -Arch 'x64' -HostLabel 'H') -eq 'self-hosted,windows,x64,H') {
+        Write-Host 'ok   Get-SlotLabels appends the pool''s extra labels'
+    } else { Write-Host "FAIL Get-SlotLabels appends the pool's extra labels: $slotLabels"; $fails++ }
+
     if ((Get-SlotRunnerName -HostLabel 'H' -Name 'worm' -Index 3) -eq 'H-C-worm-slot3') {
         Write-Host 'ok   Get-SlotRunnerName matches Start-RunnerPool.ps1''s format'
     } else { Write-Host 'FAIL Get-SlotRunnerName matches Start-RunnerPool.ps1''s format'; $fails++ }

@@ -46,7 +46,8 @@ Set-Content -Path (Join-Path $poolDir '.repo') -Value $Repo
 # every slot with them. Removed when there are none, so dropping a label
 # from windows-pools.conf takes it off the pool's next registrations.
 $labelFile = Join-Path $poolDir '.labels'
-if ($Label -and $Label -ne '-') {
+$Label = ConvertTo-ExtraLabels -Value $Label
+if ($Label) {
     Set-Content -Path $labelFile -Value $Label
 } else {
     Remove-Item -Force -ErrorAction SilentlyContinue $labelFile

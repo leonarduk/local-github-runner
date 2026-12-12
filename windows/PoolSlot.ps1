@@ -62,7 +62,7 @@ function Get-PoolConfLines {
         $count = 2
         if ($parts.Count -ge 3 -and $parts[2] -match '^\d+$') { $count = [int]$parts[2] }
         $label = ''
-        if ($parts.Count -ge 4 -and $parts[3] -ne '-') { $label = $parts[3] }
+        if ($parts.Count -ge 4) { $label = ConvertTo-ExtraLabels -Value $parts[3] }
         [void]$lines.Add([PSCustomObject]@{ Name = $parts[0]; Repo = $parts[1]; Count = $count; Label = $label })
     }
     return $lines.ToArray()
@@ -574,14 +574,7 @@ function Start-Slot {
     & (Join-Path $WindowsDir 'Install-Runner.ps1') -Path $slot -Version $RunnerVersion -Arch $Arch
 
     $runnerName = Get-SlotRunnerName -HostLabel $HostLabel -Name $Name -Index $Index
-    $labels = "self-hosted,windows,$Arch,$HostLabel"
-    # The pool's extra label(s), from the .labels file Start-RunnerPool.ps1
-    # writes beside .repo -- read here rather than passed in so every path
-    # that (re)starts a slot, Restart-RunnerSlot.ps1 included, registers it
-    # with the same labels. runner-loop.ps1 re-registers per job, so a
-    # change takes effect from the slot's next job.
-    $extra = Get-PoolExtraLabels -PoolDir $PoolDir
-    if ($extra) { $labels = "$labels,$extra" }
+    $labels = Get-SlotLabels -PoolDir $PoolDir -Arch $Arch -HostLabel $HostLabel
     $log = Join-Path $logDir "slot-$Index.log"
 
     # Point setup-python/setup-node/etc at a persistent, pre-populated tool
@@ -643,15 +636,46 @@ function Start-Slot {
     Write-Host "Start-Slot: $Name slot-$Index started (pid $($proc.Id)), logging to $log"
 }
 
+# <Value> as a clean comma-separated label list: each label trimmed, empty
+# ones and the "-" placeholder dropped, so "a, b,,-" gives "a,b" and "-" or
+# '' gives ''. Every place that reads or records extra labels goes through
+# this, so what a slot registers with and what autoscale matches agree.
+function ConvertTo-ExtraLabels {
+    param([AllowEmptyString()][AllowNull()][string]$Value)
+    if (-not $Value) { return '' }
+    $out = @()
+    foreach ($l in ($Value -split ',')) {
+        $t = $l.Trim()
+        if ($t -and $t -ne '-') { $out += $t }
+    }
+    return ($out -join ',')
+}
+
 # The extra label(s) Start-RunnerPool.ps1 recorded for the pool in <PoolDir>,
 # comma-separated, or '' if it has none.
 function Get-PoolExtraLabels {
     param([Parameter(Mandatory)][string]$PoolDir)
     $f = Join-Path $PoolDir '.labels'
     if (-not (Test-Path $f)) { return '' }
-    $v = (Get-Content -Path $f -Raw)
-    if (-not $v) { return '' }
-    return $v.Trim()
+    return (ConvertTo-ExtraLabels -Value (Get-Content -Path $f -Raw))
+}
+
+# The labels a slot of the pool in <PoolDir> registers with: the standard
+# self-hosted,windows,<arch>,<host> set, then the pool's extra label(s) from
+# its .labels file -- read here rather than passed in so every path that
+# (re)starts a slot, Restart-RunnerSlot.ps1 included, registers it with the
+# same labels. runner-loop.ps1 re-registers per job, so a change takes
+# effect from the slot's next job.
+function Get-SlotLabels {
+    param(
+        [Parameter(Mandatory)][string]$PoolDir,
+        [Parameter(Mandatory)][string]$Arch,
+        [Parameter(Mandatory)][string]$HostLabel
+    )
+    $labels = "self-hosted,windows,$Arch,$HostLabel"
+    $extra = Get-PoolExtraLabels -PoolDir $PoolDir
+    if ($extra) { $labels = "$labels,$extra" }
+    return $labels
 }
 
 # Builds one pool's JSON-ready object for `windows-pools.ps1 list -Json`,
