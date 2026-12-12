@@ -43,6 +43,41 @@ WORK_DIR="${RUNNER_WORK_DIRECTORY:-/home/runner/_work}"
 
 mkdir -p "${WORK_DIR}"
 
+# Start every job from an empty work directory. `restart: always` restarts
+# this same container, writable layer and all -- it does not make a new
+# one -- so without this the previous job's checkout, build output and
+# node_modules are all still here. actions/checkout then tries to clean
+# that tree, git refuses ("not uptodate; will not remove from working
+# tree"), and the job runs against a half-old checkout. sudo because jobs
+# run things with sudo too, so some of what they leave is root's. The tool
+# cache (RUNNER_TOOL_CACHE, outside the work directory) is kept on purpose.
+#
+# This deletes as root, so check the target first: RUNNER_WORK_DIRECTORY is
+# an override, and a value like "/" or "/home/runner" would otherwise take
+# the runner install, the tool cache or the whole filesystem with it. The
+# work directory must be strictly inside /home/runner and must not contain
+# the runner install or the tool cache. `sudo -n` fails at once rather than
+# waiting on a password prompt nobody will answer; set -e then stops the
+# container before it registers, so a job never starts on a tree that
+# couldn't be emptied.
+wipe_work_dir() {
+    local dir runner_dir="${PWD}" tool_cache="${RUNNER_TOOL_CACHE:-}"
+    dir="$(realpath -m -- "${WORK_DIR}")"
+    case "${dir}/" in
+        /home/runner/?*/) ;;
+        *) fail "refusing to empty work directory '${WORK_DIR}' (resolves to '${dir}'): it must be inside /home/runner" ;;
+    esac
+    for keep in "${runner_dir}" "${tool_cache}"; do
+        [[ -n "${keep}" ]] || continue
+        keep="$(realpath -m -- "${keep}")"
+        case "${keep}/" in
+            "${dir}"/*) fail "refusing to empty work directory '${dir}': it contains '${keep}'" ;;
+        esac
+    done
+    sudo -n find "${dir}" -mindepth 1 -delete
+}
+wipe_work_dir
+
 api() {
     # $1 = endpoint suffix, e.g. registration-token
     curl -fsS --retry 3 --retry-delay 3 -X POST \
