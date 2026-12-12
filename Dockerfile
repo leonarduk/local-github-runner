@@ -193,6 +193,41 @@ RUN set -eux;\
     ln -s "/opt/apache-maven-${MAVEN_VERSION}/bin/mvn" /usr/local/bin/mvn;\
     test -x "/opt/apache-maven-${MAVEN_VERSION}/bin/mvn"
 
+# Node.js. A GitHub-hosted ubuntu-latest ships node on PATH, so tools that
+# shell out to it without an actions/setup-node step work there and fail
+# here. The one that found this gap: CodeQL's javascript-typescript autobuild
+# stopped with "Could not start Node.js. It is required for TypeScript
+# extraction." on leonarduk/allotmint, whose CodeQL workflow has no
+# setup-node step. A workflow that does call setup-node still gets the
+# version it asks for: setup-node installs into RUNNER_TOOL_CACHE and puts
+# that first on PATH, ahead of this one. The install is owned by the runner
+# user so `npm install -g` works without sudo, as it does on ubuntu-latest.
+#
+# Pinned and checksummed like gh and Maven above. SHAs come from
+# https://nodejs.org/dist/v<version>/SHASUMS256.txt. Bump all three together.
+ARG NODE_VERSION=24.24.0
+ARG NODE_SHA256_AMD64=dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937
+ARG NODE_SHA256_ARM64=b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8
+
+RUN set -eux; \
+    case "${TARGETARCH}" in \
+      amd64) arch=x64;   sha="${NODE_SHA256_AMD64}" ;; \
+      arm64) arch=arm64; sha="${NODE_SHA256_ARM64}" ;; \
+      *) echo "unsupported TARGETARCH=${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    dir="node-v${NODE_VERSION}-linux-${arch}"; \
+    url="https://nodejs.org/dist/v${NODE_VERSION}/${dir}.tar.gz"; \
+    curl -fsSL --retry 5 --retry-delay 5 -o node.tar.gz "${url}"; \
+    echo "${sha}  node.tar.gz" | sha256sum -c -; \
+    tar xzf node.tar.gz -C /opt; \
+    rm node.tar.gz; \
+    chown -R runner:runner "/opt/${dir}"; \
+    for bin in node npm npx corepack; do \
+      ln -s "/opt/${dir}/bin/${bin}" "/usr/local/bin/${bin}"; \
+    done; \
+    node --version; \
+    npm --version
+
 COPY --chown=runner:runner entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
