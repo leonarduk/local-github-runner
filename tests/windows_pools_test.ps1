@@ -245,6 +245,47 @@ Export-ModuleMember -Function gh
         Write-Host 'ok   Get-PoolConfLine returns null for an undeclared pool'
     } else { Write-Host 'FAIL Get-PoolConfLine returns null for an undeclared pool'; $fails++ }
 
+    # The optional fourth column: extra label(s), '' when missing or "-".
+    $labelConf = Join-Path $tmp 'label-pools.conf'
+    Set-Content -Path $labelConf -Value @(
+        'plain  o/p  1'
+        'dash   o/d  1  -'
+        'win    o/w  1  windows-latest,big'
+    )
+    if ((Get-PoolConfLine -ConfPath $labelConf -Name 'plain').Label -eq '' -and
+        (Get-PoolConfLine -ConfPath $labelConf -Name 'dash').Label -eq '' -and
+        (Get-PoolConfLine -ConfPath $labelConf -Name 'win').Label -eq 'windows-latest,big') {
+        Write-Host 'ok   Get-PoolConfLine reads the optional label column'
+    } else { Write-Host 'FAIL Get-PoolConfLine reads the optional label column'; $fails++ }
+
+    # Get-PoolExtraLabels reads what Start-RunnerPool.ps1 records.
+    $labelPoolDir = Join-Path $tmp 'label-pool'
+    New-Item -ItemType Directory -Force -Path $labelPoolDir | Out-Null
+    $noLabels = Get-PoolExtraLabels -PoolDir $labelPoolDir
+    Set-Content -Path (Join-Path $labelPoolDir '.labels') -Value 'windows-latest'
+    if ($noLabels -eq '' -and (Get-PoolExtraLabels -PoolDir $labelPoolDir) -eq 'windows-latest') {
+        Write-Host 'ok   Get-PoolExtraLabels reads a pool''s .labels file'
+    } else { Write-Host 'FAIL Get-PoolExtraLabels reads a pool''s .labels file'; $fails++ }
+
+    # Labels are trimmed and empties/"-" dropped wherever they're read, so
+    # registration and autoscale see the same list.
+    if ((ConvertTo-ExtraLabels -Value ' windows-latest, big ,,-') -eq 'windows-latest,big' -and
+        (ConvertTo-ExtraLabels -Value "a`r`nb`n") -eq 'a,b' -and
+        (ConvertTo-ExtraLabels -Value '-') -eq '' -and (ConvertTo-ExtraLabels -Value '') -eq '') {
+        Write-Host 'ok   ConvertTo-ExtraLabels trims and drops empty labels'
+    } else { Write-Host 'FAIL ConvertTo-ExtraLabels trims and drops empty labels'; $fails++ }
+
+    # What Start-Slot registers with: the standard set, then the pool's
+    # extra labels, cleaned up even if .labels was written by hand.
+    Set-Content -Path (Join-Path $labelPoolDir '.labels') -Value 'windows-latest, big'
+    $slotLabels = Get-SlotLabels -PoolDir $labelPoolDir -Arch 'x64' -HostLabel 'H'
+    $plainDir = Join-Path $tmp 'plain-pool'
+    New-Item -ItemType Directory -Force -Path $plainDir | Out-Null
+    if ($slotLabels -eq 'self-hosted,windows,x64,H,windows-latest,big' -and
+        (Get-SlotLabels -PoolDir $plainDir -Arch 'x64' -HostLabel 'H') -eq 'self-hosted,windows,x64,H') {
+        Write-Host 'ok   Get-SlotLabels appends the pool''s extra labels'
+    } else { Write-Host "FAIL Get-SlotLabels appends the pool's extra labels: $slotLabels"; $fails++ }
+
     if ((Get-SlotRunnerName -HostLabel 'H' -Name 'worm' -Index 3) -eq 'H-C-worm-slot3') {
         Write-Host 'ok   Get-SlotRunnerName matches Start-RunnerPool.ps1''s format'
     } else { Write-Host 'FAIL Get-SlotRunnerName matches Start-RunnerPool.ps1''s format'; $fails++ }
@@ -513,6 +554,10 @@ exit `$LASTEXITCODE
     # line and keep anything else.
     $idleEnvFile = Join-Path $runnersRoot 'idle\slot-1\.env'
     Set-Content -Path $idleEnvFile -Value @('KEEP_ME=1', 'RUNNER_TOOL_CACHE=C:\stale')
+    # A .labels left from when the pool had a label: 'idle' declares none,
+    # so start should take it away.
+    $idleLabelsFile = Join-Path $runnersRoot 'idle\.labels'
+    Set-Content -Path $idleLabelsFile -Value 'windows-latest'
     Check-Wp 'start reads repo/count from windows-pools.conf and launches a slot' 0 '' @('start', 'idle', '-HostLabel', 'H')
     $wantToolCache = Join-Path $tmp 'windows\toolcache'
     $envGot = @(Get-Content $idleEnvFile)
@@ -529,6 +574,23 @@ exit `$LASTEXITCODE
     if ((Test-Path $idleRepoFile) -and ((Get-Content $idleRepoFile).Trim() -eq 'o/idle')) {
         Write-Host 'ok   start recorded the repo from windows-pools.conf'
     } else { Write-Host 'FAIL start recorded the repo from windows-pools.conf'; $fails++ }
+    if (-not (Test-Path $idleLabelsFile)) {
+        Write-Host 'ok   start removes .labels when the pool no longer declares a label'
+    } else { Write-Host 'FAIL start removes .labels when the pool no longer declares a label'; $fails++ }
+
+    # up's optional fourth argument is the label. What's under test is
+    # that it's recorded for the slots; any slot this (re)launches is
+    # tracked for cleanup like start's above.
+    Check-Wp 'up takes a label as its fourth argument' 0 '' @('up', 'idle', 'o/idle', '1', 'windows-latest, big', '-HostLabel', 'H')
+    if (Test-Path $idlePidFile) { [void](Register-SlotPidFile $idlePidFile) }
+    if ((Get-PoolExtraLabels -PoolDir (Join-Path $runnersRoot 'idle')) -eq 'windows-latest,big') {
+        Write-Host 'ok   up records its label for the pool''s slots'
+    } else { Write-Host 'FAIL up records its label for the pool''s slots'; $fails++ }
+    Check-Wp 'up with no label' 0 '' @('up', 'idle', 'o/idle', '1', '-HostLabel', 'H')
+    if (Test-Path $idlePidFile) { [void](Register-SlotPidFile $idlePidFile) }
+    if (-not (Test-Path $idleLabelsFile)) {
+        Write-Host 'ok   up with no label clears the pool''s label'
+    } else { Write-Host 'FAIL up with no label clears the pool''s label'; $fails++ }
 
     $env:FAKE_RUNNERS = '[{"name":"H-C-worm-slot1","status":"online","busy":true},{"name":"H-C-worm-slot2","status":"online","busy":false}]'
     Check-Wp 'stop refuses while a runner is busy' 3 '1 busy runner' @('stop', 'worm', '-HostLabel', 'H')
@@ -687,6 +749,20 @@ exit `$LASTEXITCODE
         $fails++
     }
 
+    # list -Json reports a pool's extra label(s) from its .labels file.
+    $wormLabels = Join-Path $runnersRoot 'worm\.labels'
+    Set-Content -Path $wormLabels -Value 'windows-latest'
+    $jsonLabel = & $shellExe -NoProfile -File $wpWrapper @('list', '-Json', 'worm', '-HostLabel', 'H') 2>&1 | Out-String
+    Remove-Item -Force $wormLabels
+    try {
+        if (($jsonLabel | ConvertFrom-Json)[0].label -eq 'windows-latest') {
+            Write-Host 'ok   list -Json reports a pool''s extra label'
+        } else { Write-Host "FAIL list -Json reports a pool's extra label: $jsonLabel"; $fails++ }
+    } catch {
+        Write-Host "FAIL list -Json (with a label) produced invalid JSON: $_"
+        $fails++
+    }
+
     # ---- Set-PoolConfCount, called directly ----
     $unitConf = Join-Path $tmp 'unit-pools.conf'
     Set-Content -Path $unitConf -Value @('# keep me', 'a   o/a   9', 'b   o/b')
@@ -818,7 +894,7 @@ exit `$LASTEXITCODE
     # ---- autoscale ----
     # "as" and "as2" both serve o/as, so a queued job belongs to "as", the
     # first declared.
-    Add-Content -Path $confPath -Value @('as     o/as   1', 'as2    o/as   1')
+    Add-Content -Path $confPath -Value @('as     o/as   1   windows-latest', 'as2    o/as   1')
     $asConf = Join-Path $tmp 'windows-autoscale.conf'
     $asState = Join-Path $tmp '.windows-autoscale-state'
     $asDir = Join-Path $runnersRoot 'as'
@@ -842,6 +918,11 @@ exit `$LASTEXITCODE
     Check-Wp 'autoscale skips a line with min > max' 0 'fresh:' @('autoscale', '-Once', '-DryRun', '-HostLabel', 'H')
     $env:FAKE_JOBS = '[{"status":"queued","labels":["self-hosted","linux"]},{"status":"queued","labels":["windows","otherhost"]},{"status":"in_progress","labels":["self-hosted","windows"]}]'
     Check-Wp 'a job for linux, another host, or already running counts against nothing' 0 'as: 1 running, 1 busy, 0 queued -> 1 (steady)' @('autoscale', '-Once', '-DryRun', '-HostLabel', 'H')
+    # "as" also carries windows-latest, so a job asking for it fits --
+    # whatever case the workflow wrote it in; one asking for a label no
+    # slot has does not.
+    $env:FAKE_JOBS = '[{"status":"queued","labels":["Windows-Latest"]},{"status":"queued","labels":["self-hosted","gpu"]}]'
+    Check-Wp 'a job asking for a pool''s extra label counts against it' 0 'as: 1 running, 1 busy, 1 queued -> 2' @('autoscale', '-Once', '-DryRun', '-HostLabel', 'H')
     $env:FAKE_JOBS = $winJobs
     Check-Wp 'autoscale grows a pool' 0 'as: 1 running, 1 busy, 2 queued -> 3' @('autoscale', '-Once', '-HostLabel', 'H')
     $grownAs = 0
@@ -851,6 +932,13 @@ exit `$LASTEXITCODE
     }
     if ($grownAs -eq 2) { Write-Host 'ok   autoscale starts the new slots' }
     else { Write-Host "FAIL autoscale starts the new slots: $grownAs of 2 started"; $fails++ }
+    # Growing goes through Start-RunnerPool.ps1, which records the conf
+    # line's label for Start-Slot (and any later restart) to register with.
+    $asLabelsFile = Join-Path $asDir '.labels'
+    if ((Test-Path $asLabelsFile) -and (Get-PoolExtraLabels -PoolDir $asDir) -eq 'windows-latest' -and
+        (Get-SlotLabels -PoolDir $asDir -Arch 'x64' -HostLabel 'H') -eq 'self-hosted,windows,x64,H,windows-latest') {
+        Write-Host 'ok   autoscale records the pool''s label for its slots to register with'
+    } else { Write-Host 'FAIL autoscale records the pool''s label for its slots to register with'; $fails++ }
     $env:FAKE_JOBS = $null
 
     # The started slots' runner-loop.ps1 exits at once (empty PAT), so stand
