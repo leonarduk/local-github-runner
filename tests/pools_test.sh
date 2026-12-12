@@ -203,7 +203,7 @@ check "list --json gives a pool with no containers no members" 0 '"name":"idle",
 check "list --json drops a name nobody knows" 0 "[]" -- bash "$p" list --json nosuch
 check "list rejects an unknown option" 1 "Usage:" -- bash "$p" list --bogus
 
-if FAKE_GH_FAIL=1 bash "$p" list --json worm | grep -qF '"runners":null,"members":[{"container":"gh-runner-worm-runner-1","id":"abc123def456","state":"running","status":"Up 2 hours","runner":null}'; then
+if grep -qF '"runners":null,"members":[{"container":"gh-runner-worm-runner-1","id":"abc123def456","state":"running","status":"Up 2 hours","runner":null}' <<< "$(FAKE_GH_FAIL=1 bash "$p" list --json worm)"; then
   echo "ok   list --json reports runners null, and no member runners, when GitHub can't be asked"
 else
   echo "FAIL list --json reports runners null, and no member runners, when GitHub can't be asked"
