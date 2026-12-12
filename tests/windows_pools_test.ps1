@@ -578,6 +578,20 @@ exit `$LASTEXITCODE
         Write-Host 'ok   start removes .labels when the pool no longer declares a label'
     } else { Write-Host 'FAIL start removes .labels when the pool no longer declares a label'; $fails++ }
 
+    # up's optional fourth argument is the label. What's under test is
+    # that it's recorded for the slots; any slot this (re)launches is
+    # tracked for cleanup like start's above.
+    Check-Wp 'up takes a label as its fourth argument' 0 '' @('up', 'idle', 'o/idle', '1', 'windows-latest, big', '-HostLabel', 'H')
+    if (Test-Path $idlePidFile) { [void](Register-SlotPidFile $idlePidFile) }
+    if ((Get-PoolExtraLabels -PoolDir (Join-Path $runnersRoot 'idle')) -eq 'windows-latest,big') {
+        Write-Host 'ok   up records its label for the pool''s slots'
+    } else { Write-Host 'FAIL up records its label for the pool''s slots'; $fails++ }
+    Check-Wp 'up with no label' 0 '' @('up', 'idle', 'o/idle', '1', '-HostLabel', 'H')
+    if (Test-Path $idlePidFile) { [void](Register-SlotPidFile $idlePidFile) }
+    if (-not (Test-Path $idleLabelsFile)) {
+        Write-Host 'ok   up with no label clears the pool''s label'
+    } else { Write-Host 'FAIL up with no label clears the pool''s label'; $fails++ }
+
     $env:FAKE_RUNNERS = '[{"name":"H-C-worm-slot1","status":"online","busy":true},{"name":"H-C-worm-slot2","status":"online","busy":false}]'
     Check-Wp 'stop refuses while a runner is busy' 3 '1 busy runner' @('stop', 'worm', '-HostLabel', 'H')
     Check-Wp 'restart refuses while a runner is busy' 3 '1 busy runner' @('restart', 'worm', '-HostLabel', 'H')
@@ -904,9 +918,10 @@ exit `$LASTEXITCODE
     Check-Wp 'autoscale skips a line with min > max' 0 'fresh:' @('autoscale', '-Once', '-DryRun', '-HostLabel', 'H')
     $env:FAKE_JOBS = '[{"status":"queued","labels":["self-hosted","linux"]},{"status":"queued","labels":["windows","otherhost"]},{"status":"in_progress","labels":["self-hosted","windows"]}]'
     Check-Wp 'a job for linux, another host, or already running counts against nothing' 0 'as: 1 running, 1 busy, 0 queued -> 1 (steady)' @('autoscale', '-Once', '-DryRun', '-HostLabel', 'H')
-    # "as" also carries windows-latest, so a job asking for it fits; one
-    # asking for a label no slot has does not.
-    $env:FAKE_JOBS = '[{"status":"queued","labels":["windows-latest"]},{"status":"queued","labels":["self-hosted","gpu"]}]'
+    # "as" also carries windows-latest, so a job asking for it fits --
+    # whatever case the workflow wrote it in; one asking for a label no
+    # slot has does not.
+    $env:FAKE_JOBS = '[{"status":"queued","labels":["Windows-Latest"]},{"status":"queued","labels":["self-hosted","gpu"]}]'
     Check-Wp 'a job asking for a pool''s extra label counts against it' 0 'as: 1 running, 1 busy, 1 queued -> 2' @('autoscale', '-Once', '-DryRun', '-HostLabel', 'H')
     $env:FAKE_JOBS = $winJobs
     Check-Wp 'autoscale grows a pool' 0 'as: 1 running, 1 busy, 2 queued -> 3' @('autoscale', '-Once', '-HostLabel', 'H')
