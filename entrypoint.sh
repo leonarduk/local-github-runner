@@ -43,6 +43,16 @@ WORK_DIR="${RUNNER_WORK_DIRECTORY:-/home/runner/_work}"
 
 mkdir -p "${WORK_DIR}"
 
+# Start every job from an empty work directory. `restart: always` restarts
+# this same container, writable layer and all -- it does not make a new
+# one -- so without this the previous job's checkout, build output and
+# node_modules are all still here. actions/checkout then tries to clean
+# that tree, git refuses ("not uptodate; will not remove from working
+# tree"), and the job runs against a half-old checkout. sudo because jobs
+# run things with sudo too, so some of what they leave is root's. The tool
+# cache (RUNNER_TOOL_CACHE, outside the work directory) is kept on purpose.
+sudo find "${WORK_DIR}" -mindepth 1 -delete
+
 api() {
     # $1 = endpoint suffix, e.g. registration-token
     curl -fsS --retry 3 --retry-delay 3 -X POST \

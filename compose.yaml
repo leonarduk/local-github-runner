@@ -8,9 +8,11 @@
 # variables above are what separate them. See README.md, "Several repos from
 # one checkout".
 #
-# Each container serves one job and exits; `restart: always` brings a fresh
-# one straight back, so the pool stays warm without any job ever inheriting
-# another job's leftovers. The pool size is declared below; override it for a
+# Each container serves one job and exits; `restart: always` starts it
+# straight back up, so the pool stays warm. That restarts the same
+# container, not a new one, so its filesystem carries over: entrypoint.sh
+# empties the work directory at every start so no job inherits another's
+# checkout. The pool size is declared below; override it for a
 # one-off with `docker compose up -d --scale runner=3` -- `container_name` is
 # deliberately unset so that works.
 
@@ -91,10 +93,10 @@ services:
       RUNNER_HOST_LABEL: ${RUNNER_HOST_LABEL:-}
     secrets:
       - github_pat
-    # No volume for /home/runner/_work on purpose. The container is thrown
-    # away after one job, so its own writable layer already gives each job a
-    # clean checkout -- and a named volume would quietly reintroduce the
-    # cross-job state that --ephemeral exists to prevent. A tmpfs is not the
+    # No volume for /home/runner/_work on purpose: a named volume would
+    # outlive the container and carry state across jobs and pool
+    # rebuilds. The container's own writable layer survives a restart too,
+    # which is why entrypoint.sh empties the work directory at each start. A tmpfs is not the
     # answer either: Docker mounts those noexec and 64 MB by default, which
     # breaks anything a build tries to execute out of the workspace.
     #
