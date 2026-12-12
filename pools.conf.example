@@ -34,3 +34,8 @@ issue-worm           leonarduk/issue-worm-pro                              2   i
 java21               leonarduk/java21-udemy-practice-tests                 2
 spring-boot-ai       leonarduk/spring-boot-ai-udemy-practice-tests         2
 spring-professional  leonarduk/spring-professional-udemy-practice-tests    2
+
+# A tiny pool for a CI dispatcher job that must always find a free runner: one
+# container, a few hundred MB, and its own label so only `runs-on: [self-hosted,
+# dispatcher]` reaches it and the job never queues behind the heavy pools.
+nestfeather-dispatcher  leonarduk/NestFeather  1  dispatcher  256m  128

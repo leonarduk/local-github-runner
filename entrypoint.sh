@@ -192,6 +192,11 @@ fi
 # our own orphan -- names are unique per container, and a container is one
 # runner -- so nobody else's work is cut off. A same-named runner that is
 # online still collides, and we still refuse, exactly as before.
+# Set to 1 when reclaim_orphaned_name() saw an *offline* registration under our
+# own name, whether or not it managed to delete it. config.sh gets --replace
+# only then (see below), so a live runner is still never replaced.
+REPLACE_OWN_OFFLINE=0
+
 reclaim_orphaned_name() {
     local listing id status
     # per_page=100 covers any plausible pool; a name missing from the first
@@ -214,8 +219,22 @@ reclaim_orphaned_name() {
     fi
 
     log "reclaiming our own offline registration ${RUNNER_NAME} (id ${id})"
-    api_method DELETE "/${id}" >/dev/null 2>&1 \
-        || log "could not delete the orphaned registration; config.sh will report the collision" >&2
+    REPLACE_OWN_OFFLINE=1
+    # Keep the reason: a bare "could not delete" hides whether this was a
+    # scope problem (403), a vanished id (404) or GitHub refusing because it
+    # still thinks the dead runner holds a job (422). So record the status
+    # and body rather than letting curl -f throw them away.
+    local body code
+    body="$(mktemp)"
+    code="$(curl -sS -o "${body}" -w '%{http_code}' --retry 3 --retry-delay 3 -X DELETE \
+        -H "Authorization: Bearer ${GITHUB_PAT}" \
+        -H "Accept: application/vnd.github+json" \
+        -H "X-GitHub-Api-Version: 2022-11-28" \
+        "${API_URL}/repos/${GITHUB_REPOSITORY}/actions/runners/${id}" 2>/dev/null)" || code="none"
+    if [[ "${code}" != 204 ]]; then
+        log "could not delete the orphaned registration (id ${id}): HTTP ${code} $(head -c 300 "${body}" 2>/dev/null); registering with --replace instead" >&2
+    fi
+    rm -f "${body}"
 }
 
 reclaim_orphaned_name
@@ -231,9 +250,21 @@ reclaim_orphaned_name
 # if GitHub starts refusing jobs from a version this old; the runner will
 # then self-update in place, and the image should be rebuilt to match.
 
+# --replace is passed only when the same name was seen *offline* just above:
+# that registration is our own dead container's, so taking it over cuts off
+# nobody. If the DELETE above failed (GitHub can keep refusing it while it
+# believes the dead runner still holds a job), this is what lets the
+# container rejoin the pool instead of crash-looping on "A runner exists with
+# the same name". A same-named runner that was online never sets the flag.
+replace_args=()
+if [[ "${REPLACE_OWN_OFFLINE}" == 1 ]]; then
+    replace_args=(--replace)
+fi
+
 log "configuring ${RUNNER_NAME}"
 ./config.sh \
     --unattended \
+    ${replace_args[@]+"${replace_args[@]}"} \
     --ephemeral \
     --disableupdate \
     --url "${GITHUB_URL}/${GITHUB_REPOSITORY}" \
