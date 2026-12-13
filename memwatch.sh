@@ -31,13 +31,14 @@ to_mib() {
         if (s ~ /GiB/) n *= 1024
         else if (s ~ /KiB|kB/) n /= 1024
         else if (s ~ /B$/ && s !~ /MiB/) n /= 1048576
-        printf "%d", n
+        printf "%d", int(n) + (n > int(n) ? 1 : 0)
     }'
 }
 
 summary() {
     echo
     echo "peak memory seen (MiB) -- container: peak / limit"
+    (( ${#peak_mib[@]} )) || { echo "(no matching containers seen)"; return 0; }
     for name in "${!peak_mib[@]}"; do
         printf '%s: %s / %s\n' "${name}" "${peak_mib[${name}]}" "${limit[${name}]:-?}"
     done | sort
