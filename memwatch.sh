@@ -10,13 +10,17 @@
 # reclaimable page cache, so it is what the memory limit actually bites on).
 # A runner container is ephemeral and keeps its name across jobs, so the peak is
 # per container, not per job: run one workflow at a time to attribute it.
-# Sampling is coarse; a spike shorter than the interval can be missed, so keep
-# the interval at 1 or 2 seconds for anything near a limit.
+# Sampling is coarse: each `docker stats` call itself takes a second or two on
+# top of the interval, so a short spike can be missed. Treat the peak as a floor
+# and leave headroom above it.
 
 set -euo pipefail
 
 interval="${1:-2}"
 filter="${2:-gh-runner}"
+
+[[ "${interval}" =~ ^[1-9][0-9]*$ ]] || { echo "interval must be a positive whole number of seconds" >&2; exit 2; }
+command -v docker >/dev/null || { echo "docker not found; run this on the Docker host" >&2; exit 2; }
 
 declare -A peak_mib limit
 
@@ -42,6 +46,14 @@ trap 'summary; exit 0' INT TERM
 
 echo "sampling '${filter}' containers every ${interval}s; Ctrl-C to stop"
 while true; do
+    # Read into a variable first: a failing docker (daemon down, no permission)
+    # inside a process substitution would be swallowed and the loop would spin
+    # on empty samples while looking healthy.
+    if ! sample="$(docker stats --no-stream --format '{{.Name}}|{{.MemUsage}}')"; then
+        echo "docker stats failed; stopping" >&2
+        summary
+        exit 1
+    fi
     while IFS='|' read -r name usage; do
         [[ "${name}" == *"${filter}"* ]] || continue
         used="$(to_mib "${usage%% / *}")"
@@ -49,6 +61,6 @@ while true; do
         if (( used > ${peak_mib[${name}]:-0} )); then
             peak_mib[${name}]="${used}"
         fi
-    done < <(docker stats --no-stream --format '{{.Name}}|{{.MemUsage}}')
+    done <<< "${sample}"
     sleep "${interval}"
 done
