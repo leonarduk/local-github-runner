@@ -22,7 +22,7 @@ filter="${2:-gh-runner}"
 [[ "${interval}" =~ ^[1-9][0-9]*$ ]] || { echo "interval must be a positive whole number of seconds" >&2; exit 2; }
 command -v docker >/dev/null || { echo "docker not found; run this on the Docker host" >&2; exit 2; }
 
-declare -A peak_mib limit
+declare -A peak_mib=() limit=()
 
 to_mib() {
     # docker prints e.g. 512MiB, 1.5GiB, 800kB
