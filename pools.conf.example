@@ -35,7 +35,19 @@ java21               leonarduk/java21-udemy-practice-tests                 2
 spring-boot-ai       leonarduk/spring-boot-ai-udemy-practice-tests         2
 spring-professional  leonarduk/spring-professional-udemy-practice-tests    2
 
+# NestFeather CI, sized from memwatch.sh peaks over ~9 minutes of CI (MiB per
+# container): the heavy jobs (backend tests, frontend type-check and tests,
+# e2e, integration) peaked at 4061 / 1338 / 4045 against a 4096 limit, so two
+# were a hair from OOM; everything else peaked at 712 against 1536. Hence 5g
+# for heavy and 1g for light: 3 x 5g + 6 x 1g = 21 GB at full load, against
+# 9 x 4g = 36 GB for one uniform pool. Point the repo variables at the labels:
+#   RUNNER_LABEL_HEAVY = nf-heavy
+#   RUNNER_LABEL       = nf-light
+# (the workflows already read them: heavy jobs use RUNNER_LABEL_HEAVY).
+nestfeather-heavy       leonarduk/NestFeather-old  3  nf-heavy   5g    1024
+nestfeather-light       leonarduk/NestFeather-old  6  nf-light   1g    512
+
 # A tiny pool for a CI dispatcher job that must always find a free runner: one
 # container, a few hundred MB, and its own label so only `runs-on: [self-hosted,
 # dispatcher]` reaches it and the job never queues behind the heavy pools.
-nestfeather-dispatcher  leonarduk/NestFeather  1  dispatcher  256m  128
+nestfeather-dispatcher  leonarduk/NestFeather-old  1  dispatcher  256m  128
