@@ -91,6 +91,10 @@ services:
       # runner name. entrypoint.sh builds one from this label plus the
       # container's own hostname and pid.
       RUNNER_HOST_LABEL: ${RUNNER_HOST_LABEL:-}
+      # pytest-xdist's `-n auto` starts one worker per host CPU, which a
+      # container's mem_limit does not reduce: 24 workers at ~220 MB each
+      # overran a 4 GB runner and it was dropped by GitHub mid-job.
+      PYTEST_XDIST_AUTO_NUM_WORKERS: ${POOL_TEST_WORKERS:-4}
     secrets:
       - github_pat
     # No volume for /home/runner/_work on purpose: a named volume would
