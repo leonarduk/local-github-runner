@@ -75,12 +75,15 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # mirror, and a version pinned today is routinely gone from the mirror by the
 # time this image is rebuilt, breaking the build instead of reproducing it.
 # hadolint ignore=DL3008
+# libatomic1: the Node builds actions/setup-node downloads (26.x) link against it,
+# and without it `node` exits 127 on a missing shared library.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
         git \
         gnupg \
+        libatomic1 \
         jq \
         lsb-release \
         procps \
