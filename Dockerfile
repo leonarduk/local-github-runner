@@ -74,6 +74,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # Versions intentionally unpinned: these come from Ubuntu's rolling package
 # mirror, and a version pinned today is routinely gone from the mirror by the
 # time this image is rebuilt, breaking the build instead of reproducing it.
+# libatomic1: the prebuilt Node binaries actions/setup-node downloads link against
+# it, and without it `node` exits 127 on a missing shared library.
 # hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
@@ -81,6 +83,7 @@ RUN apt-get update \
         curl \
         git \
         gnupg \
+        libatomic1 \
         jq \
         lsb-release \
         procps \
