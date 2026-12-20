@@ -74,9 +74,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # Versions intentionally unpinned: these come from Ubuntu's rolling package
 # mirror, and a version pinned today is routinely gone from the mirror by the
 # time this image is rebuilt, breaking the build instead of reproducing it.
+# libatomic1: the prebuilt Node binaries actions/setup-node downloads link against
+# it, and without it `node` exits 127 on a missing shared library.
 # hadolint ignore=DL3008
-# libatomic1: the Node builds actions/setup-node downloads (26.x) link against it,
-# and without it `node` exits 127 on a missing shared library.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
         ca-certificates \
