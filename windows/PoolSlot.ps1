@@ -587,7 +587,7 @@ function Start-Slot {
         [Parameter(Mandatory)][string]$PatFile,
         [Parameter(Mandatory)][string]$HostLabel,
         [Parameter(Mandatory)][string]$WindowsDir,
-        [string]$RunnerVersion = '2.337.0',
+        [string]$RunnerVersion = '2.339.1',
         [ValidateSet('x64', 'arm64')] [string]$Arch = 'x64'
     )
     $slot = Join-Path $PoolDir "slot-$Index"
