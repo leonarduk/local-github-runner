@@ -36,7 +36,7 @@ services:
       # Uncomment to track a newer runner release without editing the
       # Dockerfile. The checksums are per-version, so bump those too.
       # args:
-      #   RUNNER_VERSION: 2.337.0
+      #   RUNNER_VERSION: 2.339.1
     image: local-github-runner:local
     restart: always
     # The pool size, declared so that a bare `docker compose up -d` converges

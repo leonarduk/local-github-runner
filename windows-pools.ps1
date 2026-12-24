@@ -51,7 +51,7 @@ param(
     [ValidateRange(1, 86400)] [int]$Interval = 60,
     [string]$HostLabel = $env:COMPUTERNAME,
     [string]$PatFile,
-    [string]$RunnerVersion = '2.337.0',
+    [string]$RunnerVersion = '2.339.1',
     [ValidateSet('x64', 'arm64')] [string]$Arch = 'x64'
 )
 
