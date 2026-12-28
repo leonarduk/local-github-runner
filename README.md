@@ -696,7 +696,7 @@ enough memory").
 | | |
 |---|---|
 | Base | `ubuntu:24.04` |
-| Runner | `v2.337.0`, SHA256-verified at build, `--disableupdate` |
+| Runner | `v2.339.1`, SHA256-verified at build, `--disableupdate` |
 | Arch | `linux/amd64` and `linux/arm64` (via `TARGETARCH`) |
 | Tooling | `git`, `curl`, `jq`, `tar`, `unzip`, `zstd`, `sudo`, `python3` 3.12, `uuidgen`, `pkill` |
 | `gh` | `v2.100.0`, SHA256-verified at build — preinstalled on GitHub-hosted images, so workflows assume it |

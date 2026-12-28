@@ -19,7 +19,7 @@ param(
     [string]$Label = '',
     [string]$PatFile,
     [string]$HostLabel = $env:COMPUTERNAME,
-    [string]$RunnerVersion = '2.337.0',
+    [string]$RunnerVersion = '2.339.1',
     [ValidateSet('x64', 'arm64')] [string]$Arch = 'x64'
 )
 

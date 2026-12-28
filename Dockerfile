@@ -22,9 +22,9 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # -- but pinning keeps `docker build` reproducible and makes the checksum
 # below meaningful. Bump both together; the SHAs come from the release notes
 # at https://github.com/actions/runner/releases.
-ARG RUNNER_VERSION=2.337.0
-ARG RUNNER_SHA256_AMD64=70920811a4f8ad4328818682bca5c6469c1c942fab52448868071d0063816613
-ARG RUNNER_SHA256_ARM64=9b1dc70626422526e3c94767cf024896beb15da5342a3f4819bf2feac13e0393
+ARG RUNNER_VERSION=2.339.1
+ARG RUNNER_SHA256_AMD64=54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f
+ARG RUNNER_SHA256_ARM64=e281e58381a03c67a5f4387b0323ac57c879e24872a46e14570b1ef0690f49d0
 
 # Set by BuildKit; "amd64" or "arm64".
 ARG TARGETARCH=amd64

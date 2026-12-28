@@ -16,10 +16,10 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string]$Path,
-    [string]$Version = '2.337.0',
+    [string]$Version = '2.339.1',
     [ValidateSet('x64', 'arm64')] [string]$Arch = 'x64',
-    [string]$Sha256Win64   = '1150692afa94e71f872017e254ea55b6eece1eece3fe7e3a6d4c93d0a1b85cfc',
-    [string]$Sha256WinArm64 = '7ee1a72a0e0ad384ac7871ffc2356063a116e20d1db3ea41000eb49272cf0030',
+    [string]$Sha256Win64   = 'f9db00513c1fd98332b2a58c3a4ddc9598074e90f729f465c71a3057048ec54d',
+    [string]$Sha256WinArm64 = '98e8d2782cdd2eb0738d58c721df71dd27bc2fd291c2fc322420d982424f4541',
     [switch]$Force
 )
 
